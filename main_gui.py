@@ -2,8 +2,11 @@
 import json
 import tkinter as tk
 from tkinter import ttk
+from tkinter import messagebox
 from pathlib import Path
 from math import ceil
+import cart 
+import auth
 
 PRODUCTS_PER_PAGE = 9
 
@@ -35,6 +38,9 @@ category_groups = {
     "Sports": ["sports"]
 }
 
+
+def show_alert(mssg):
+    messagebox.showinfo(title="Alert", message=mssg)
 
 # APPLICATION LAYOUT
 window = tk.Tk()
@@ -70,29 +76,88 @@ screen_area.grid(row=1, column=0, sticky="nsew")
 screen_area.grid_columnconfigure(0, weight=1)
 screen_area.grid_rowconfigure(0, weight=1)
 
+landing_screen = tk.Frame(screen_area)
 sign_in_screen = tk.Frame(screen_area)
 store_screen = tk.Frame(screen_area)
 cart_screen = tk.Frame(screen_area)
 checkout_screen = tk.Frame(screen_area)
 
 for screen in [
-    sign_in_screen, store_screen, cart_screen, checkout_screen
+    landing_screen, store_screen, cart_screen, checkout_screen, sign_in_screen
 ]:
     screen.grid(row=0, column=0, sticky="nsew")
 
 def show_screen(screen):
+    if screen == cart_screen:
+        refresh_cart()
+    if screen == checkout_screen:
+        refresh_checkout()
     screen.tkraise()
 
 
 # SIGN-IN SCREEN
-# TODO: Sign-in (build the sign-in widgets inside sign_in_screen)
 
-# TEMPORARY: lets you reach the store until sign-in is built
+# Let user decide if they are customer or admin
 ttk.Button(
-    sign_in_screen,
-    text="Click to progress to store (sign-in portal wip)",
-    command=lambda: show_screen(store_screen)
-).pack(pady=40)
+    landing_screen,
+    text="Sign in as admin",
+    command=lambda: show_screen(sign_in_screen)
+).pack(anchor="center", side="bottom", pady=50)
+
+ttk.Button(
+    landing_screen,
+    text="Customer",
+    command=lambda: show_screen(store_screen),
+).pack(expand=True, ipadx=10, ipady=5)
+
+# Have user sign in with their admin credentials by reading json file
+login_form = ttk.Label(master=sign_in_screen)
+login_form.pack(anchor="center")
+
+user_label = ttk.Label(
+    master=login_form,
+    text="Username:",
+    font=("Arial", 11)
+    )
+user_label.pack(anchor="center", pady=(100,0))
+
+user_entry = ttk.Entry(
+    master=login_form, 
+    font=("Arial", 11)
+    )
+user_entry.pack(anchor="center", ipadx=40, ipady=8)
+
+password_label = ttk.Label(
+    master=login_form,
+    text="Password:",
+    font=("Arial", 11)
+    )
+password_label.pack(anchor="center", pady=(5,0))
+
+password_entry = ttk.Entry(
+    master=login_form, 
+    font=("Arial", 11)
+    )
+password_entry.pack(anchor="center", ipadx=40, ipady=8)
+
+def login():
+    username = user_entry.get()
+    password = password_entry.get()
+
+    if auth.authenticate(username, password):
+        # TODO Implement admin view
+        return
+
+    show_alert("Mismatch in credentials")
+
+login_button = ttk.Button(
+    master=sign_in_screen,
+    text="Login",
+    command=login
+)
+login_button.pack(anchor="center", pady=5)
+
+
 
 
 # STORE SCREEN
@@ -117,10 +182,11 @@ category_menu.set("All Items")
 category_menu.pack(side="left")
 
 # TODO: Clear the signed-in user when sign-in is implemented
+# Hold off on this for now. Button shouldn't show on customer view
 ttk.Button(
     toolbar,
     text="Sign Out",
-    command=lambda: show_screen(sign_in_screen)
+    command=lambda: show_screen(landing_screen)
 ).pack(side="right", padx=(8, 0))
 
 ttk.Button(
@@ -196,11 +262,10 @@ def show_page(page_number):
             text=f"${product['price']:.2f}",
         ).pack(anchor="w", padx=10, pady=2)
 
-        # TODO: Add to cart
         ttk.Button(
             card,
             text="Add to Cart",
-            state="disabled"
+            command = lambda p=product: cart.cart.add_items(p)
         ).pack(fill="x", padx=10, pady=(2, 8))
 
     page_label.config(
@@ -271,19 +336,36 @@ tk.Label(
 cart_row = tk.Frame(cart_screen)
 cart_row.pack(fill="x", padx=25, pady=20)
 
-# TODO: Display actual cart items
-for text in ["Bananas", "Quantity: 1", "$1.86"]:
-    tk.Label(
-        cart_row,
-        text=text,
-    ).pack(side="left", padx=15, pady=20)
+def remove_from_cart(item):
+    cart.cart.remove_items(item)
+    refresh_cart()
 
-# TODO: Remove from cart
-ttk.Button(
-    cart_row,
-    text="Remove",
-    state="disabled"
-).pack(side="right", padx=15)
+def refresh_cart():
+    for widget in cart_row.winfo_children():
+        widget.destroy()
+
+    if len(cart.cart.items) == 0:
+        tk.Label(
+            cart_row,
+            text="Your cart is empty",
+        ).pack(anchor="w", padx=15, pady=20)
+    else:
+        for item in cart.cart.items:
+            item_row = tk.Frame(cart_row)
+            item_row.pack(fill="x", padx=15, pady=5)
+
+            tk.Label(
+                item_row,
+                text=f'{item["product_id"]}\t{item["product_name"]}\t${item["price"]:.2f}',
+            ).pack(side="left")
+
+            ttk.Button(
+                item_row,
+                text="Remove",
+                command=lambda item=item: remove_from_cart(item),
+            ).pack(side="right", padx=15)
+
+
 
 ttk.Button(
     cart_screen,
@@ -312,22 +394,27 @@ tk.Label(
     text="Order Summary",
 ).pack(anchor="w", padx=20, pady=15)
 
-# TODO: Display item count, subtotal, tax, and total
-for text in [
-    "Items: supplied by cart",
-    "Subtotal: —",
-    "Tax: —",
-    "Total: —"
-]:
+item_count_text = tk.StringVar()
+subtotal_text = tk.StringVar()
+tax_text = tk.StringVar()
+total_text = tk.StringVar()
+
+for text in [item_count_text, subtotal_text, tax_text, total_text]:
     tk.Label(
         summary,
-        text=text,
+        textvariable=text,
     ).pack(anchor="w", padx=20, pady=5)
 
-tk.Label(
-    summary,
-    text="Checkout functionality is not connected yet.",
-).pack(anchor="w", padx=20, pady=15)
+def refresh_checkout():
+    subtotal = cart.cart.get_total()
+    tax = cart.cart.get_tax()
+
+    item_count_text.set(f"Items: {len(cart.cart.items)}")
+    subtotal_text.set(f"Subtotal: ${subtotal:.2f}")
+    tax_text.set(f"Tax: ${tax:.2f}")
+    total_text.set(f"Total: ${subtotal + tax:.2f}")
+
+
 
 # TODO: Complete purchase
 ttk.Button(
@@ -346,6 +433,6 @@ ttk.Button(
 # START APPLICATION
 show_page(0)
 
-show_screen(sign_in_screen)
+show_screen(landing_screen)
 
 window.mainloop()

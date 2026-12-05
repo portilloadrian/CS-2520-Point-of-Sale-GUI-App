@@ -7,11 +7,14 @@
 - Used for: Keeping a format for the reciept information post transaction
 
 # Do we want to use Database (Create classes)
-# How the UI being implemented
-# 
+No, using JSON to store data
+
+# How the UI being implemented#
+Using tkinter 
 
 # UI display Product()
 
 
-# checkout & recipe
+# checkout & receipt #
+Cart will be saved as a class in a different file 
 
