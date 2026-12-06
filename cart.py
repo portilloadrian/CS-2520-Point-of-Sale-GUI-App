@@ -16,6 +16,11 @@ class Cart:
         self.sum -= item["price"]
         self.tax -= item["price"] * item["tax_rate"]
 
+    def clear(self):
+        self.items = []
+        self.sum = 0
+        self.tax = 0
+
     def get_total(self):
         return self.sum
 

@@ -7,6 +7,7 @@ from pathlib import Path
 from math import ceil
 import cart 
 import auth
+import checkout
 
 PRODUCTS_PER_PAGE = 9
 
@@ -20,6 +21,7 @@ data_path = Path(__file__).parent / "data.json"
 with open(data_path, encoding="utf-8") as file:
     products = json.load(file)["data"]
 
+# getting data from data.json
 filtered_products = products
 
 category_groups = {
@@ -91,7 +93,8 @@ def show_screen(screen):
     if screen == cart_screen:
         refresh_cart()
     if screen == checkout_screen:
-        refresh_checkout()
+        # Send the cart to checkout.py, which combines repeats into quantities
+        checkout.load_cart(cart.cart.items)
     screen.tkraise()
 
 
@@ -156,8 +159,6 @@ login_button = ttk.Button(
     command=login
 )
 login_button.pack(anchor="center", pady=5)
-
-
 
 
 # STORE SCREEN
@@ -348,28 +349,64 @@ def refresh_cart():
         tk.Label(
             cart_row,
             text="Your cart is empty",
-        ).pack(anchor="w", padx=15, pady=20)
+        ).grid(row=0, column=0, sticky="w", padx=15, pady=20)
     else:
+        # Group identical products so each one shows once with a quantity.
+        # A dict keeps insertion order, so items appear in the order first added.
+        grouped = {}
         for item in cart.cart.items:
-            item_row = tk.Frame(cart_row)
-            item_row.pack(fill="x", padx=15, pady=5)
+            product_id = item["product_id"]
+            if product_id in grouped:
+                grouped[product_id]["quantity"] += 1
+            else:
+                grouped[product_id] = {"item": item, "quantity": 1}
+
+        cart_row.grid_columnconfigure(0, weight=1)
+
+        # Column headings
+        for column, heading in enumerate(["Item", "Qty", "Price", "Total"]):
+            tk.Label(
+                cart_row,
+                text=heading,
+                font=("Arial", 11, "bold"),
+            ).grid(row=0, column=column, sticky="w", padx=15, pady=(0, 5))
+
+        for row, entry in enumerate(grouped.values(), start=1):
+            item = entry["item"]
+            quantity = entry["quantity"]
 
             tk.Label(
-                item_row,
-                text=f'{item["product_id"]}\t{item["product_name"]}\t${item["price"]:.2f}',
-            ).pack(side="left")
+                cart_row,
+                text=item["product_name"].title(),
+            ).grid(row=row, column=0, sticky="w", padx=15, pady=5)
 
+            tk.Label(
+                cart_row,
+                text=f"x{quantity}",
+            ).grid(row=row, column=1, sticky="w", padx=15)
+
+            tk.Label(
+                cart_row,
+                text=f'${item["price"]:.2f}',
+            ).grid(row=row, column=2, sticky="w", padx=15)
+
+            tk.Label(
+                cart_row,
+                text=f'${item["price"] * quantity:.2f}',
+            ).grid(row=row, column=3, sticky="w", padx=15)
+
+            # Removes one unit; the row disappears when quantity reaches 0
             ttk.Button(
-                item_row,
+                cart_row,
                 text="Remove",
                 command=lambda item=item: remove_from_cart(item),
-            ).pack(side="right", padx=15)
+            ).grid(row=row, column=4, padx=15)
 
 
 
 ttk.Button(
     cart_screen,
-    text="Checkout Preview",
+    text="Checkout",
     command=lambda: show_screen(checkout_screen)
 ).pack(anchor="e", padx=25, pady=8)
 
@@ -380,54 +417,27 @@ ttk.Button(
 ).pack(anchor="e", padx=25)
 
 
-# CHECKOUT SCREEN
-tk.Label(
-    checkout_screen,
-    text="Checkout",
-).pack(anchor="w", padx=25, pady=20)
+# CHECKOUT SCREEN (built by checkout.py)
+products_by_id = {product["product_id"]: product for product in products}
 
-summary = tk.Frame(checkout_screen)
-summary.pack(fill="x", padx=25)
+def leave_checkout(items, purchased):
+    """Called by checkout.py's Back button."""
+    cart.cart.clear()
 
-tk.Label(
-    summary,
-    text="Order Summary",
-).pack(anchor="w", padx=20, pady=15)
+    if purchased:
+        # Order is finished: start a fresh, empty cart
+        show_screen(store_screen)
+        return
 
-item_count_text = tk.StringVar()
-subtotal_text = tk.StringVar()
-tax_text = tk.StringVar()
-total_text = tk.StringVar()
+    # Copy any +/-/remove changes made in checkout back into the main cart
+    for item in items:
+        product = products_by_id[item["product_id"]]
+        for _ in range(item["quantity"]):
+            cart.cart.add_items(product)
 
-for text in [item_count_text, subtotal_text, tax_text, total_text]:
-    tk.Label(
-        summary,
-        textvariable=text,
-    ).pack(anchor="w", padx=20, pady=5)
+    show_screen(cart_screen)
 
-def refresh_checkout():
-    subtotal = cart.cart.get_total()
-    tax = cart.cart.get_tax()
-
-    item_count_text.set(f"Items: {len(cart.cart.items)}")
-    subtotal_text.set(f"Subtotal: ${subtotal:.2f}")
-    tax_text.set(f"Tax: ${tax:.2f}")
-    total_text.set(f"Total: ${subtotal + tax:.2f}")
-
-
-
-# TODO: Complete purchase
-ttk.Button(
-    checkout_screen,
-    text="Complete Purchase",
-    state="disabled"
-).pack(anchor="e", padx=25, pady=15)
-
-ttk.Button(
-    checkout_screen,
-    text="Back to Cart",
-    command=lambda: show_screen(cart_screen)
-).pack(anchor="e", padx=25)
+checkout.build_checkout_screen(checkout_screen, on_back=leave_checkout)
 
 
 # START APPLICATION
