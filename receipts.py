@@ -59,7 +59,8 @@ def testing():
     given_cash = 100
     print_receipt(product_sample, given_cash)
 
-testing()
+if __name__ == "__main__":
+    testing()
 
 
 # Receipt Template
