@@ -364,10 +364,15 @@ category_menu.pack(side="left")
 
 # TODO: Clear the signed-in user when sign-in is implemented
 # Hold off on this for now. Button shouldn't show on customer view
+def store_sign_out():
+    # Empty the cart so the next customer starts fresh
+    cart.cart.clear()
+    show_screen(landing_screen)
+
 ttk.Button(
     toolbar,
     text="Sign Out",
-    command=lambda: show_screen(landing_screen)
+    command=store_sign_out
 ).pack(side="right", padx=(8, 0))
 
 ttk.Button(
