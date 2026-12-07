@@ -13,6 +13,7 @@ PRODUCTS_PER_PAGE = 9
 
 # Current product page (0 = Page 1)
 current_page = 0
+admin_logged_in = False
 
 
 # PRODUCT DATA
@@ -83,13 +84,17 @@ sign_in_screen = tk.Frame(screen_area)
 store_screen = tk.Frame(screen_area)
 cart_screen = tk.Frame(screen_area)
 checkout_screen = tk.Frame(screen_area)
+admin_screen = tk.Frame(screen_area)
 
 for screen in [
-    landing_screen, store_screen, cart_screen, checkout_screen, sign_in_screen
+    landing_screen, store_screen, cart_screen, checkout_screen, sign_in_screen, admin_screen
 ]:
     screen.grid(row=0, column=0, sticky="nsew")
 
 def show_screen(screen):
+    if screen == admin_screen and not admin_logged_in:
+        show_alert("Please sign in as an admin first.")
+        return
     if screen == cart_screen:
         refresh_cart()
     if screen == checkout_screen:
@@ -144,11 +149,14 @@ password_entry = ttk.Entry(
 password_entry.pack(anchor="center", ipadx=40, ipady=8)
 
 def login():
+    global admin_logged_in
+
     username = user_entry.get()
     password = password_entry.get()
 
     if auth.authenticate(username, password):
-        # TODO Implement admin view
+        admin_logged_in = True
+        show_screen(admin_screen)
         return
 
     show_alert("Mismatch in credentials")
@@ -159,6 +167,178 @@ login_button = ttk.Button(
     command=login
 )
 login_button.pack(anchor="center", pady=5)
+
+
+ttk.Button(
+    sign_in_screen,
+    text="Go Back",
+    command=lambda: show_screen(landing_screen)
+).pack(anchor="center", pady=5)
+
+
+# ADMIN SCREEN
+# Sign out returns to the customer/admin choice screen
+def admin_sign_out():
+    global admin_logged_in
+    admin_logged_in = False
+    user_entry.delete(0, "end")
+    password_entry.delete(0, "end")
+    show_screen(landing_screen)
+
+def build_admin_screen(parent, products, on_sign_out):
+    # Page heading and sign-out button
+    toolbar = tk.Frame(parent)
+    toolbar.pack(fill="x", padx=20, pady=(15, 10))
+
+    tk.Label(
+        toolbar,
+        text="Admin Dashboard",
+        font=("Arial", 18, "bold")
+    ).pack(side="left")
+
+    ttk.Button(
+        toolbar,
+        text="Sign Out",
+        command=on_sign_out
+    ).pack(side="right")
+
+    tk.Label(
+        parent,
+        text="Select a product to view its details, or choose New Product."
+    ).pack(anchor="w", padx=20)
+
+    tk.Label(
+        parent,
+        text="UI prototype: changes are not saved to data.json yet."
+    ).pack(anchor="w", padx=20, pady=(3, 10))
+
+    # Product list on the left, editing form on the right
+    content = tk.Frame(parent)
+    content.pack(fill="both", expand=True, padx=20, pady=(0, 15))
+    content.grid_columnconfigure(0, weight=1)
+    content.grid_rowconfigure(0, weight=1)
+
+    list_area = tk.Frame(content)
+    list_area.grid(row=0, column=0, sticky="nsew", padx=(0, 15))
+    list_area.grid_columnconfigure(0, weight=1)
+    list_area.grid_rowconfigure(0, weight=1)
+
+    columns = ("id", "name", "price", "stock")
+    table = ttk.Treeview(
+        list_area,
+        columns=columns,
+        show="headings",
+        selectmode="browse"
+    )
+
+    for column, heading in zip(columns, ["ID", "Product", "Price", "Stock"]):
+        table.heading(column, text=heading)
+
+    table.column("id", width=45, minwidth=40, stretch=False, anchor="center")
+    table.column("name", width=190, minwidth=110)
+    table.column("price", width=75, minwidth=70, stretch=False, anchor="e")
+    table.column("stock", width=60, minwidth=55, stretch=False, anchor="center")
+    table.grid(row=0, column=0, sticky="nsew")
+
+    scrollbar = ttk.Scrollbar(list_area, orient="vertical", command=table.yview)
+    scrollbar.grid(row=0, column=1, sticky="ns")
+    table.configure(yscrollcommand=scrollbar.set)
+
+    for index, product in enumerate(products):
+        table.insert(
+            "", "end", iid=str(index),
+            values=(
+                product["product_id"],
+                product["product_name"].title(),
+                f"${product['price']:.2f}",
+                product["stock"]
+            )
+        )
+
+    # Form fields match the existing product records in data.json
+    form = ttk.LabelFrame(content, text="Product Details", padding=12)
+    form.grid(row=0, column=1, sticky="ns")
+
+    fields = {}
+    labels = [
+        ("product_id", "Product ID"),
+        ("product_name", "Product name"),
+        ("price", "Price ($)"),
+        ("stock", "Stock"),
+        ("categories", "Categories (separate with commas)"),
+        ("tax_rate", "Tax rate (example: 0.0825)")
+    ]
+
+    for row, (key, label) in enumerate(labels):
+        ttk.Label(form, text=label).grid(row=row * 2, column=0, sticky="w")
+        fields[key] = tk.StringVar()
+        entry = ttk.Entry(form, textvariable=fields[key], width=30)
+        entry.grid(row=row * 2 + 1, column=0, sticky="ew", pady=(2, 8))
+        if key == "product_id":
+            entry.configure(state="readonly")
+
+    status = tk.StringVar(value="No product selected.")
+
+    def select_product(event):
+        selected = table.selection()
+        if not selected:
+            return
+
+        product = products[int(selected[0])]
+        fields["product_id"].set(str(product["product_id"]))
+        fields["product_name"].set(product["product_name"])
+        fields["price"].set(f"{product['price']:.2f}")
+        fields["stock"].set(str(product["stock"]))
+        fields["categories"].set(", ".join(product["categories"]))
+        fields["tax_rate"].set(str(product["tax_rate"]))
+        status.set("Editing preview only. Saving is not connected.")
+
+    def new_product():
+        selected = table.selection()
+        if selected:
+            table.selection_remove(*selected)
+        for field in fields.values():
+            field.set("")
+        fields["product_id"].set("Assigned when saved")
+        status.set("New product preview. Saving is not connected.")
+
+    table.bind("<<TreeviewSelect>>", select_product)
+
+    ttk.Button(
+        form,
+        text="New Product",
+        command=new_product
+    ).grid(row=12, column=0, sticky="ew", pady=(5, 5))
+
+    # TODO: Validate the fields and add or update the product through data.py
+    # TODO: Check admin authentication before writing changes to data.json
+    # TODO: Refresh this table and the store after saving
+    ttk.Button(
+        form,
+        text="Save Changes",
+        state="disabled"
+    ).grid(row=13, column=0, sticky="ew", pady=5)
+
+    # TODO: Confirm deletion and remove the selected product through data.py
+    # TODO: Check admin authentication before deleting a product
+    ttk.Button(
+        form,
+        text="Delete Product",
+        state="disabled"
+    ).grid(row=14, column=0, sticky="ew", pady=5)
+
+    ttk.Label(
+        form,
+        textvariable=status,
+        wraplength=225
+    ).grid(row=15, column=0, sticky="w", pady=(8, 0))
+
+build_admin_screen(
+    admin_screen,
+    products,
+    on_sign_out=admin_sign_out
+)
+
 
 
 # STORE SCREEN
