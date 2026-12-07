@@ -209,7 +209,7 @@ def build_admin_screen(parent, products, on_sign_out):
 
     tk.Label(
         parent,
-        text="UI prototype: changes are not saved to data.json yet."
+        text="Changes are saved to data.json when you click Save Changes."
     ).pack(anchor="w", padx=20, pady=(3, 10))
 
     # Product list on the left, editing form on the right
@@ -244,15 +244,18 @@ def build_admin_screen(parent, products, on_sign_out):
     scrollbar.grid(row=0, column=1, sticky="ns")
     table.configure(yscrollcommand=scrollbar.set)
 
+    def table_values(product):
+        return (
+            product["product_id"],
+            product["product_name"].title(),
+            f"${product['price']:.2f}",
+            product["stock"]
+        )
+
     for index, product in enumerate(products):
         table.insert(
             "", "end", iid=str(index),
-            values=(
-                product["product_id"],
-                product["product_name"].title(),
-                f"${product['price']:.2f}",
-                product["stock"]
-            )
+            values=table_values(product)
         )
 
     # Form fields match the existing product records in data.json
@@ -291,7 +294,7 @@ def build_admin_screen(parent, products, on_sign_out):
         fields["stock"].set(str(product["stock"]))
         fields["categories"].set(", ".join(product["categories"]))
         fields["tax_rate"].set(str(product["tax_rate"]))
-        status.set("Editing preview only. Saving is not connected.")
+        status.set(f"Editing {product['product_name'].title()}.")
 
     def new_product():
         selected = table.selection()
@@ -300,7 +303,7 @@ def build_admin_screen(parent, products, on_sign_out):
         for field in fields.values():
             field.set("")
         fields["product_id"].set("Assigned when saved")
-        status.set("New product preview. Saving is not connected.")
+        status.set("Fill in the fields, then click Save Changes.")
 
     table.bind("<<TreeviewSelect>>", select_product)
 
@@ -310,13 +313,70 @@ def build_admin_screen(parent, products, on_sign_out):
         command=new_product
     ).grid(row=12, column=0, sticky="ew", pady=(5, 5))
 
-    # TODO: Validate the fields and add or update the product through data.py
-    # TODO: Check admin authentication before writing changes to data.json
-    # TODO: Refresh this table and the store after saving
+    def save_changes():
+        if not admin_logged_in:
+            show_alert("Please sign in as an admin first.")
+            return
+
+        # Read and check every field before changing anything
+        name = fields["product_name"].get().strip().lower()
+        if not name:
+            show_alert("Product name cannot be empty.")
+            return
+        try:
+            price = round(float(fields["price"].get()), 2)
+            stock = int(fields["stock"].get())
+            tax_rate = float(fields["tax_rate"].get() or 0)
+        except ValueError:
+            show_alert("Price and tax rate must be numbers, and stock must be a whole number.")
+            return
+        if price < 0 or stock < 0 or not 0 <= tax_rate < 1:
+            show_alert("Price and stock cannot be negative, and tax rate must be between 0 and 1.")
+            return
+        categories = [
+            c.strip().lower()
+            for c in fields["categories"].get().split(",")
+            if c.strip()
+        ]
+
+        selected = table.selection()
+        if selected:
+            # Update the selected product in place
+            index = int(selected[0])
+            product = products[index]
+        else:
+            # No selection means this is a new product
+            next_id = max((p["product_id"] for p in products), default=0) + 1
+            product = {"product_id": next_id}
+            products.append(product)
+            index = len(products) - 1
+
+        product["product_name"] = name
+        product["price"] = price
+        product["stock"] = stock
+        product["categories"] = categories
+        product["tax_rate"] = tax_rate
+
+        with open(data_path, "w", encoding="utf-8") as file:
+            json.dump({"data": products}, file, indent=4)
+
+        # Refresh the admin table and keep the saved product selected
+        if table.exists(str(index)):
+            table.item(str(index), values=table_values(product))
+        else:
+            table.insert("", "end", iid=str(index), values=table_values(product))
+        table.selection_set(str(index))
+        table.see(str(index))
+
+        # Refresh the store so customers see the change
+        filter_products(None)
+
+        status.set(f"Saved {name.title()}.")
+
     ttk.Button(
         form,
         text="Save Changes",
-        state="disabled"
+        command=save_changes
     ).grid(row=13, column=0, sticky="ew", pady=5)
 
     # TODO: Confirm deletion and remove the selected product through data.py

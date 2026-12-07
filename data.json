@@ -75,14 +75,14 @@
         {
             "product_id": 7,
             "product_name": "watermelon",
-            "price": 4.08,
+            "price": 5.08,
             "stock": 58,
             "categories": [
                 "food",
                 "produce",
                 "fruits"
             ],
-            "tax_rate": 0
+            "tax_rate": 0.0
         },
         {
             "product_id": 8,
@@ -1084,7 +1084,14 @@
                 "snacks"
             ],
             "tax_rate": 0.0825
+        },
+        {
+            "product_id": 101,
+            "product_name": "maison perrier",
+            "price": 2.5,
+            "stock": 100,
+            "categories": [],
+            "tax_rate": 0.0
         }
     ]
 }
-
