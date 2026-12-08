@@ -80,6 +80,7 @@ screen_area.grid_columnconfigure(0, weight=1)
 screen_area.grid_rowconfigure(0, weight=1)
 
 landing_screen = tk.Frame(screen_area)
+
 sign_in_screen = tk.Frame(screen_area)
 store_screen = tk.Frame(screen_area)
 cart_screen = tk.Frame(screen_area)
@@ -205,12 +206,7 @@ def build_admin_screen(parent, products, on_sign_out):
     tk.Label(
         parent,
         text="Select a product to view its details, or choose New Product."
-    ).pack(anchor="w", padx=20)
-
-    tk.Label(
-        parent,
-        text="Changes are saved to data.json when you click Save Changes."
-    ).pack(anchor="w", padx=20, pady=(3, 10))
+    ).pack(anchor="w", padx=20, pady=20)
 
     # Product list on the left, editing form on the right
     content = tk.Frame(parent)
@@ -399,8 +395,6 @@ build_admin_screen(
     on_sign_out=admin_sign_out
 )
 
-
-
 # STORE SCREEN
 toolbar = tk.Frame(store_screen)
 
@@ -422,8 +416,7 @@ category_menu.set("All Items")
 
 category_menu.pack(side="left")
 
-# TODO: Clear the signed-in user when sign-in is implemented
-# Hold off on this for now. Button shouldn't show on customer view
+
 def store_sign_out():
     # Empty the cart so the next customer starts fresh
     cart.cart.clear()

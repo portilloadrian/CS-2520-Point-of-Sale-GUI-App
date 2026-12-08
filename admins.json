@@ -14,13 +14,13 @@
         },
         {
             "admin_name": "Brent",
-            "password": "....",
+            "password": "0000",
             "role": "admin",
             "active": true
         },
         {
             "admin_name": "Parth",
-            "password": "....",
+            "password": "0000",
             "role": "admin",
             "active": true
         }

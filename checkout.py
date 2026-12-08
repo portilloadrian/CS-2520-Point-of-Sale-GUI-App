@@ -6,7 +6,6 @@ from receipts import print_receipt
 # Testing data
 cash_given = 0  
 
-
 cart = []
 
 # Helping Functions
