@@ -375,12 +375,63 @@ def build_admin_screen(parent, products, on_sign_out):
         command=save_changes
     ).grid(row=13, column=0, sticky="ew", pady=5)
 
-    # TODO: Confirm deletion and remove the selected product through data.py
-    # TODO: Check admin authentication before deleting a product
+    def delete_product():
+        if not admin_logged_in:
+            show_alert("Please sign in as an admin first.")
+            return
+
+        selected = table.selection()
+        if not selected:
+            show_alert("Select a product to delete first.")
+            return
+
+        index = int(selected[0])
+        product = products[index]
+        name = product["product_name"].title()
+
+        confirmed = messagebox.askyesno(
+            "Delete Product",
+            f"Delete {name}? This also removes it from the current cart."
+        )
+        if not confirmed:
+            return
+
+        remaining_products = products[:index] + products[index + 1:]
+
+        # Save first, so a file error leaves the displayed inventory unchanged
+        temporary_path = data_path.with_suffix(".tmp")
+        try:
+            with open(data_path, encoding="utf-8") as file:
+                inventory = json.load(file)
+            inventory["data"] = remaining_products
+            with open(temporary_path, "w", encoding="utf-8") as file:
+                json.dump(inventory, file, indent=4)
+            temporary_path.replace(data_path)
+        except (OSError, ValueError) as error:
+            show_alert(f"Could not delete the product: {error}")
+            return
+
+        products[:] = remaining_products
+        products_by_id.pop(product["product_id"], None)
+
+        for item in list(cart.cart.items):
+            if item["product_id"] == product["product_id"]:
+                cart.cart.remove_items(item)
+
+        # Rebuild row numbers so selecting the next product still works
+        for row in table.get_children():
+            table.delete(row)
+        for row, item in enumerate(products):
+            table.insert("", "end", iid=str(row), values=table_values(item))
+
+        new_product()
+        filter_products(None)
+        status.set(f"Deleted {name}.")
+
     ttk.Button(
         form,
         text="Delete Product",
-        state="disabled"
+        command=delete_product
     ).grid(row=14, column=0, sticky="ew", pady=5)
 
     ttk.Label(
